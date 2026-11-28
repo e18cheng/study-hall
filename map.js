@@ -28,9 +28,12 @@ for (const [code, forms] of Object.entries(CAPITAL_DEFS)) {
   if (!c || !forms.length) continue;
   c.capital = forms[0];
   c.capForms = forms.map(norm);
+  c.capPt = CAPITAL_COORDS[code];
 }
 const missingCapitals = Object.values(COUNTRY).filter(c => !c.terr && !c.capital).map(c => c.name);
 if (missingCapitals.length) console.warn('Missing capitals:', missingCapitals);
+const missingCapCoords = Object.values(COUNTRY).filter(c => c.capital && !c.capPt).map(c => c.name);
+if (missingCapCoords.length) console.warn('Missing capital coordinates:', missingCapCoords);
 
 // Drop saved region ids that no longer exist (for example after a region edit).
 if ('terr' in store) { // older versions had a single global toggle
@@ -50,6 +53,8 @@ const tip = $('#tip'), mapwrap = $('#mapwrap');
 const svg = d3.select('#map'), sv = svg.node();
 const zl = svg.append('g');
 const gC = zl.append('g'), gM = zl.append('g'), gL = zl.append('g'), gFx = zl.append('g');
+// Capital dots sit under the country labels so place names stay readable.
+const gCap = zl.insert('g', () => gL.node());
 const zoom = d3.zoom().scaleExtent([1, 80]).clickDistance(6)
   .on('zoom', e => { zl.attr('transform', e.transform); k = e.transform.k; rescale(); });
 svg.call(zoom).on('dblclick.zoom', null);
@@ -118,8 +123,14 @@ function init() {
     const f = FEATS.get(code);
     if (!f) { console.warn('missing map shape for', code, COUNTRY[code].name); continue; }
     f.country = COUNTRY[code];
+    f.capPt = capSeat(f);
     f.mk = gM.append('circle').attr('class', 'mk').attr('data-code', code).node();
     f.lb = gL.append('text').attr('class', 'lb').text(f.country.name).node();
+    if (f.capPt) {
+      f.capMk = gCap.append('circle').attr('class', 'capmk').style('display', 'none').node();
+      f.capLb = gCap.append('text').attr('class', 'caplb').style('display', 'none')
+        .attr('dx', '0.35em').attr('dy', '1.3em').text(f.country.capital).node();
+    }
     SOV.push(f);
   }
   $('#loading').remove();
@@ -142,6 +153,20 @@ function makeFeat(code, geo, neName) {
   }
   if (code === '643') fit = { type: 'Feature', geometry: { type: 'MultiPoint', coordinates: [[20, 42], [60, 42], [60, 70], [20, 70]] } };
   return { code, geo, neName, main, fit };
+}
+
+// Coastal capitals can land just outside the simplified 1:110m coastline, and a
+// few island capitals sit on islets the atlas drops. Slide those along the
+// capital→centre line until the country actually contains the point.
+function capSeat(f) {
+  const p = f.country.capPt;
+  if (!p || d3.geoContains(f.geo, p)) return p;
+  const ctr = d3.geoCentroid(f.main);
+  for (let t = 0.02; t <= 0.9; t += 0.02) {
+    const q = d3.geoInterpolate(p, ctr)(t);
+    if (d3.geoContains(f.geo, q)) return q;
+  }
+  return p;
 }
 
 function mapSize() { return [sv.clientWidth || 800, sv.clientHeight || 500]; }
@@ -180,6 +205,12 @@ function project(codes) {
     if (!isFinite(f.pt[0])) f.pt = [(x0 + x1) / 2, (y0 + y1) / 2];
     if (f.mk) { f.mk.setAttribute('cx', f.pt[0]); f.mk.setAttribute('cy', f.pt[1]); }
     if (f.lb) { f.lb.setAttribute('x', f.pt[0]); f.lb.setAttribute('y', f.pt[1]); }
+    if (f.capMk) {
+      const [cx, cy] = path.centroid({ type: 'Point', coordinates: f.capPt });
+      f.capOK = isFinite(cx) && isFinite(cy);
+      f.capMk.setAttribute('cx', cx); f.capMk.setAttribute('cy', cy);
+      f.capLb.setAttribute('x', cx); f.capLb.setAttribute('y', cy);
+    }
   }
   gFx.selectAll('*').remove();
   svg.call(zoom.transform, d3.zoomIdentity);
@@ -221,8 +252,19 @@ function labelWanted(f) {
   return false;
 }
 
+// Which capital dots to draw: study shows the pool, capital quizzes reveal each
+// capital once its country has been answered, and results label the misses.
+function capWanted(f) {
+  if (!f.capMk || !f.capOK || !active.has(f.code)) return false;
+  if (view === 'study') return !!store.showCapitals;
+  if (view === 'quiz') return isCapitalTask(q.task) && !!q.res[f.code];
+  if (view === 'results') return isCapitalTask(q.task) && q.res[f.code] !== 1;
+  return false;
+}
+
 function rescale() {
   gL.attr('font-size', 11.5 / k).attr('stroke-width', 3 / k);
+  gCap.attr('font-size', 10.5 / k).attr('stroke-width', 3 / k);
   for (const f of SOV) {
     const show = view === 'home' ? inPlay(f.code) : active.has(f.code);
     const mk = show && f.s * k < 7;
@@ -231,6 +273,17 @@ function rescale() {
     const lb = labelWanted(f) && (f.s * k >= 18 || (mk && k >= 1.8) || view === 'results');
     f.lb.style.display = lb ? '' : 'none';
     if (lb) { f.lb.setAttribute('text-anchor', mk ? 'start' : 'middle'); f.lb.setAttribute('dx', mk ? '0.7em' : 0); }
+    if (f.capMk) {
+      const cap = capWanted(f);
+      f.capMk.style.display = cap ? '' : 'none';
+      if (cap) f.capMk.setAttribute('r', 2.8 / k);
+      // Names wait until the map is zoomed in (or the answer is on screen), so a
+      // world view stays readable instead of stacking 197 city names on top of
+      // the country labels.
+      const capLb = cap && (view === 'results' || k >= 2.2
+        || (view === 'quiz' && q.target === f.code));
+      f.capLb.style.display = capLb ? '' : 'none';
+    }
   }
   gFx.selectAll('circle').attr('r', 12 / k);
 }
@@ -477,7 +530,7 @@ function studyHtml() {
   let h = `<div class="pscroll"><div class="ptitle"><button class="back" data-act="home">← Regions</button>
     <h2>Study</h2><p class="muted">${esc(info.title)}</p></div><div class="pbody">
     <label class="tog"><input type="checkbox" data-labels ${store.labels ? 'checked' : ''}> Show labels on map</label>
-    <label class="tog"><input type="checkbox" data-capitals ${store.showCapitals ? 'checked' : ''}> Show capitals in this list</label>
+    <label class="tog"><input type="checkbox" data-capitals ${store.showCapitals ? 'checked' : ''}> Show capitals on the map and in this list</label>
     <p class="muted small">Hover or tap the map to see names; scroll / pinch to zoom. Click a name below to find it. Dots show your last quiz result.</p>`;
   for (const rid of info.regs) {
     h += `<h3>${esc(REGIONS[rid].name)}</h3><ul class="clist${store.showCapitals ? ' caps' : ''}">`;
@@ -635,6 +688,7 @@ panel.addEventListener('change', e => {
     store.showCapitals = t.checked; save();
     for (const el of document.querySelectorAll('.clist')) el.classList.toggle('caps', t.checked);
     for (const el of document.querySelectorAll('.clist .cap')) el.hidden = !t.checked;
+    rescale();
   }
   else if ('hard' in t.dataset) { store.hard = t.checked; save(); }
 });

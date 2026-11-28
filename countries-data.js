@@ -301,6 +301,252 @@ const CAPITAL_DEFS = {
   '585': ["Ngerulmud"],
 };
 
+// Capital coordinates [lon, lat], keyed by the same ISO codes as CAPITAL_DEFS.
+// Cities come from Natural Earth's 1:50m populated places (public domain); the
+// handful where Natural Earth still marks the former seat (Gitega, Dodoma,
+// Porto-Novo, Sri Jayawardenepura Kotte, Ngerulmud) plus Ramallah, Yaren and
+// Juba are set by hand.
+const CAPITAL_COORDS = {
+  // North America
+  '124': [-75.7, 45.42], // Ottawa
+  '840': [-77.01, 38.9], // Washington, D.C.
+  '484': [-99.13, 19.44], // Mexico City
+
+  // Central America
+  '084': [-88.77, 17.25], // Belmopan
+  '320': [-90.53, 14.62], // Guatemala City
+  '340': [-87.22, 14.1], // Tegucigalpa
+  '222': [-89.2, 13.71], // San Salvador
+  '558': [-86.27, 12.15], // Managua
+  '188': [-84.09, 9.94], // San José
+  '591': [-79.53, 8.97], // Panama City
+
+  // Caribbean
+  '192': [-82.37, 23.13], // Havana
+  '388': [-76.77, 17.98], // Kingston
+  '332': [-72.34, 18.54], // Port-au-Prince
+  '214': [-69.9, 18.47], // Santo Domingo
+  '044': [-77.35, 25.08], // Nassau
+  '780': [-61.52, 10.65], // Port of Spain
+  '052': [-59.62, 13.1], // Bridgetown
+  '662': [-61, 14], // Castries
+  '670': [-61.21, 13.15], // Kingstown
+  '308': [-61.74, 12.05], // St. George's
+  '028': [-61.85, 17.12], // Saint John's
+  '212': [-61.39, 15.3], // Roseau
+  '659': [-62.72, 17.3], // Basseterre
+
+  // South America
+  '032': [-58.4, -34.6], // Buenos Aires
+  '068': [-65.26, -19.04], // Sucre
+  '076': [-47.92, -15.78], // Brasília
+  '152': [-70.67, -33.45], // Santiago
+  '170': [-74.09, 4.6], // Bogotá
+  '218': [-78.5, -0.21], // Quito
+  '328': [-58.17, 6.8], // Georgetown
+  '600': [-57.64, -25.29], // Asunción
+  '604': [-77.05, -12.05], // Lima
+  '740': [-55.17, 5.84], // Paramaribo
+  '858': [-56.17, -34.86], // Montevideo
+  '862': [-66.92, 10.5], // Caracas
+
+  // Northern Europe
+  '352': [-21.95, 64.15], // Reykjavík
+  '578': [10.75, 59.92], // Oslo
+  '752': [18.1, 59.35], // Stockholm
+  '246': [24.93, 60.18], // Helsinki
+  '208': [12.56, 55.68], // Copenhagen
+  '233': [24.73, 59.43], // Tallinn
+  '428': [24.1, 56.95], // Riga
+  '440': [25.32, 54.68], // Vilnius
+  '826': [-0.12, 51.5], // London
+  '372': [-6.25, 53.34], // Dublin
+
+  // Western Europe
+  '250': [2.33, 48.87], // Paris
+  '056': [4.33, 50.84], // Brussels
+  '528': [4.91, 52.35], // Amsterdam
+  '442': [6.13, 49.61], // Luxembourg
+  '276': [13.4, 52.52], // Berlin
+  '756': [7.47, 46.92], // Bern
+  '040': [16.36, 48.2], // Vienna
+  '438': [9.52, 47.13], // Vaduz
+  '492': [7.41, 43.74], // Monaco
+
+  // Southern Europe
+  '620': [-9.15, 38.72], // Lisbon
+  '724': [-3.69, 40.4], // Madrid
+  '020': [1.52, 42.5], // Andorra la Vella
+  '380': [12.48, 41.9], // Rome
+  '674': [12.44, 43.94], // San Marino
+  '336': [12.45, 41.9], // Vatican City
+  '470': [14.51, 35.9], // Valletta
+  '300': [23.73, 37.99], // Athens
+  '196': [33.37, 35.17], // Nicosia
+
+  // Balkans
+  '705': [14.51, 46.06], // Ljubljana
+  '191': [16, 45.8], // Zagreb
+  '070': [18.38, 43.85], // Sarajevo
+  '688': [20.47, 44.82], // Belgrade
+  '499': [19.27, 42.47], // Podgorica
+  'XK': [21.17, 42.67], // Pristina
+  '008': [19.82, 41.33], // Tirana
+  '807': [21.43, 42], // Skopje
+  '100': [23.31, 42.69], // Sofia
+
+  // Eastern Europe
+  '616': [21, 52.25], // Warsaw
+  '203': [14.46, 50.09], // Prague
+  '703': [17.12, 48.15], // Bratislava
+  '348': [19.08, 47.5], // Budapest
+  '642': [26.1, 44.44], // Bucharest
+  '498': [28.86, 47.01], // Chișinău
+  '804': [30.51, 50.44], // Kyiv
+  '112': [27.56, 53.9], // Minsk
+  '643': [37.61, 55.75], // Moscow
+
+  // Middle East
+  '792': [32.86, 39.93], // Ankara
+  '760': [36.3, 33.5], // Damascus
+  '422': [35.51, 33.87], // Beirut
+  '376': [35.21, 31.78], // Jerusalem
+  '275': [35.2, 31.9], // Ramallah
+  '400': [35.93, 31.95], // Amman
+  '368': [44.39, 33.34], // Baghdad
+  '364': [51.42, 35.67], // Tehran
+  '682': [46.77, 24.64], // Riyadh
+  '414': [47.98, 29.37], // Kuwait City
+  '048': [50.58, 26.24], // Manama
+  '634': [51.53, 25.29], // Doha
+  '784': [54.37, 24.47], // Abu Dhabi
+  '512': [58.59, 23.61], // Muscat
+  '887': [44.2, 15.36], // Sana'a
+
+  // Caucasus & Central Asia
+  '268': [44.79, 41.73], // Tbilisi
+  '051': [44.51, 40.18], // Yerevan
+  '031': [49.86, 40.4], // Baku
+  '398': [71.43, 51.18], // Astana
+  '860': [69.29, 41.31], // Tashkent
+  '795': [58.38, 37.95], // Ashgabat
+  '417': [74.58, 42.88], // Bishkek
+  '762': [68.77, 38.56], // Dushanbe
+
+  // South Asia
+  '004': [69.18, 34.52], // Kabul
+  '586': [73.16, 33.7], // Islamabad
+  '356': [77.2, 28.6], // New Delhi
+  '524': [85.31, 27.72], // Kathmandu
+  '064': [89.64, 27.47], // Thimphu
+  '050': [90.41, 23.73], // Dhaka
+  '144': [79.92, 6.89], // Sri Jayawardenepura Kotte
+  '462': [73.5, 4.17], // Malé
+
+  // East Asia
+  '156': [116.39, 39.93], // Beijing
+  '496': [106.91, 47.92], // Ulaanbaatar
+  '408': [125.75, 39.02], // Pyongyang
+  '410': [127, 37.57], // Seoul
+  '392': [139.75, 35.69], // Tokyo
+  '158': [121.57, 25.04], // Taipei
+
+  // Southeast Asia
+  '104': [96.12, 19.77], // Naypyidaw
+  '764': [100.51, 13.75], // Bangkok
+  '418': [102.6, 17.97], // Vientiane
+  '116': [104.91, 11.55], // Phnom Penh
+  '704': [105.85, 21.04], // Hanoi
+  '458': [101.7, 3.17], // Kuala Lumpur
+  '702': [103.85, 1.29], // Singapore
+  '360': [106.83, -6.17], // Jakarta
+  '096': [114.93, 4.88], // Bandar Seri Begawan
+  '608': [120.98, 14.61], // Manila
+  '626': [125.58, -8.56], // Dili
+
+  // North Africa
+  '504': [-6.84, 34.03], // Rabat
+  '012': [3.05, 36.77], // Algiers
+  '788': [10.18, 36.8], // Tunis
+  '434': [13.18, 32.89], // Tripoli
+  '818': [31.25, 30.05], // Cairo
+  '729': [32.53, 15.59], // Khartoum
+
+  // West Africa
+  '478': [-15.98, 18.09], // Nouakchott
+  '686': [-17.48, 14.72], // Dakar
+  '270': [-16.59, 13.45], // Banjul
+  '624': [-15.6, 11.87], // Bissau
+  '324': [-13.68, 9.53], // Conakry
+  '694': [-13.24, 8.47], // Freetown
+  '430': [-10.8, 6.31], // Monrovia
+  '384': [-5.28, 6.82], // Yamoussoukro
+  '288': [-0.22, 5.55], // Accra
+  '768': [1.22, 6.13], // Lomé
+  '204': [2.63, 6.5], // Porto-Novo
+  '854': [-1.53, 12.37], // Ouagadougou
+  '466': [-8, 12.65], // Bamako
+  '562': [2.11, 13.52], // Niamey
+  '566': [7.53, 9.09], // Abuja
+  '132': [-23.52, 14.92], // Praia
+
+  // Central Africa
+  '148': [15.05, 12.12], // N'Djamena
+  '140': [18.56, 4.37], // Bangui
+  '120': [11.51, 3.87], // Yaoundé
+  '226': [8.78, 3.75], // Malabo
+  '266': [9.46, 0.39], // Libreville
+  '178': [15.28, -4.26], // Brazzaville
+  '180': [15.31, -4.33], // Kinshasa
+  '678': [6.73, 0.33], // São Tomé
+  '024': [13.23, -8.84], // Luanda
+
+  // East Africa
+  '232': [38.93, 15.33], // Asmara
+  '231': [38.7, 9.04], // Addis Ababa
+  '262': [43.15, 11.6], // Djibouti
+  '706': [45.36, 2.07], // Mogadishu
+  '728': [31.58, 4.85], // Juba
+  '404': [36.81, -1.28], // Nairobi
+  '800': [32.58, 0.32], // Kampala
+  '646': [30.06, -1.95], // Kigali
+  '108': [29.93, -3.43], // Gitega
+  '834': [35.74, -6.16], // Dodoma
+  '690': [55.45, -4.62], // Victoria
+
+  // Southern Africa
+  '894': [28.28, -15.41], // Lusaka
+  '454': [33.78, -13.98], // Lilongwe
+  '508': [32.59, -25.95], // Maputo
+  '716': [31.04, -17.82], // Harare
+  '072': [25.91, -24.65], // Gaborone
+  '516': [17.08, -22.57], // Windhoek
+  '710': [28.23, -25.7], // Pretoria
+  '426': [27.48, -29.32], // Maseru
+  '748': [31.13, -26.32], // Mbabane
+  '450': [47.51, -18.91], // Antananarivo
+  '480': [57.5, -20.17], // Port Louis
+  '174': [43.24, -11.7], // Moroni
+
+  // Australia & Melanesia
+  '036': [149.13, -35.28], // Canberra
+  '554': [174.78, -41.3], // Wellington
+  '598': [147.19, -9.46], // Port Moresby
+  '090': [159.95, -9.44], // Honiara
+  '548': [168.32, -17.73], // Port Vila
+  '242': [178.44, -18.13], // Suva
+
+  // Pacific Islands
+  '882': [-171.74, -13.84], // Apia
+  '776': [-175.22, -21.14], // Nuku'alofa
+  '296': [173.02, 1.34], // South Tarawa
+  '798': [179.22, -8.52], // Funafuti
+  '520': [166.92, -0.55], // Yaren
+  '584': [171.38, 7.1], // Majuro
+  '583': [158.15, 6.92], // Palikir
+  '585': [134.62, 7.5], // Ngerulmud
+};
+
 // Map pieces without an ISO id (or that should be dissolved into a country).
 const NAME_TO_CODE = { 'Kosovo': 'XK', 'Somaliland': '706', 'N. Cyprus': '196', 'Indian Ocean Ter.': 'CX' };
 // Overseas parts that Natural Earth draws as part of the parent country:

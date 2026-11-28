@@ -134,6 +134,8 @@ input[autocomplete="off"]::-webkit-credentials-auto-fill-button {
 .c.hov, .mk.hov { stroke: var(--text); stroke-width: 1.6; }
 .mk { stroke: var(--stroke); stroke-width: 1.2; vector-effect: non-scaling-stroke; }
 .lb { fill: var(--text); stroke: var(--halo); paint-order: stroke; stroke-linejoin: round; font-weight: 600; pointer-events: none; dominant-baseline: central; }
+.capmk { fill: var(--text); stroke: var(--stroke); stroke-width: 1.4; vector-effect: non-scaling-stroke; pointer-events: none; }
+.caplb { fill: var(--text); stroke: var(--halo); paint-order: stroke; stroke-linejoin: round; font-weight: 600; pointer-events: none; dominant-baseline: central; }
 .flash { animation: flash .75s; }
 @keyframes flash { 30%, 70% { fill: var(--bad); } }
 .flash-good { animation: flashgood .75s; }
