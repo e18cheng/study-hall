@@ -219,13 +219,23 @@ function project(codes) {
   svg.call(zoom.transform, d3.zoomIdentity);
 }
 
+// Weakest and recent-miss drills are subsets of the full map. During those
+// quizzes/results, do not grey out or crop to the pool: that would mark out
+// the candidate set and make the quiz too easy.
+function isSubsetQuiz() {
+  return !!(q && (q.poolKind === 'weakest' || q.poolKind === 'missed' || q.poolKind === 'recent'));
+}
+function subsetMap() { return (view === 'quiz' || view === 'results') && isSubsetQuiz(); }
+function weakVisible(code) { return isWeakest(code) && !(view === 'quiz' && isSubsetQuiz()); }
+function projectionCodes() { return view === 'home' || subsetMap() ? [] : pool; }
+
 function fillOf(code) {
   const c = COUNTRY[code];
   if (view === 'home') {
     if (!inPlay(code)) return 'var(--land-off)';
     return store.selected.includes(c.region) ? regionColor(c.region, c.idx) : 'var(--land)';
   }
-  if (!active.has(code)) return 'var(--land-off)';
+  if (!active.has(code)) return subsetMap() ? 'var(--land)' : 'var(--land-off)';
   if (view === 'study') return regionColor(c.region, c.idx);
   const r = q && q.res[code];
   // Hard mode: answers don't stay colored during the quiz (only a just-missed target, briefly).
@@ -242,7 +252,7 @@ function clickable(code) {
 
 function paintAll() {
   for (const f of FEATS.values()) {
-    const fill = fillOf(f.code), cl = clickable(f.code), weak = isWeakest(f.code);
+    const fill = fillOf(f.code), cl = clickable(f.code), weak = weakVisible(f.code);
     if (f.el) { f.el.style.fill = fill; f.el.classList.toggle('click', cl); f.el.classList.toggle('weak', weak); }
     if (f.mk) { f.mk.style.fill = fill; f.mk.classList.toggle('click', cl); f.mk.classList.toggle('weak', weak); }
   }
@@ -269,7 +279,7 @@ function rescale() {
   gL.attr('font-size', 11.5 / k).attr('stroke-width', 3 / k);
   gCap.attr('font-size', 10.5 / k).attr('stroke-width', 3 / k);
   for (const f of SOV) {
-    const show = view === 'home' ? inPlay(f.code) : active.has(f.code);
+    const show = view === 'home' || subsetMap() ? inPlay(f.code) : active.has(f.code);
     const mk = show && f.s * k < 7;
     f.mk.style.display = mk ? '' : 'none';
     if (mk) f.mk.setAttribute('r', 4.5 / k);
@@ -279,7 +289,7 @@ function rescale() {
     if (f.capMk) {
       const cap = capWanted(f);
       f.capMk.style.display = cap ? '' : 'none';
-      f.capMk.classList.toggle('weak', isWeakest(f.code));
+      f.capMk.classList.toggle('weak', weakVisible(f.code));
       if (cap) f.capMk.setAttribute('r', 2.8 / k);
       // Names wait until the map is zoomed in (or the answer is on screen), so a
       // world view stays readable instead of stacking 197 city names on top of
@@ -426,7 +436,7 @@ new ResizeObserver(() => {
   clearTimeout(resizeT);
   resizeT = setTimeout(() => {
     if (!path) return;
-    project(view === 'home' ? [] : pool);
+    project(projectionCodes());
     if (view === 'quiz' && q.mode === 'type' && !isCapitalTask(q.task) && q.target) {
       q.ringEl = ring(q.target);
       centerQuizTarget(0);
@@ -445,8 +455,8 @@ function setView(v) {
   document.body.dataset.view = v;
   window.scrollTo(0, 0);
   active = v === 'home' ? new Set() : new Set(pool);
-  const key = v === 'home' ? 'home' : pool.join(',');
-  if (key !== projKey) { project(v === 'home' ? [] : pool); projKey = key; }
+  const key = v === 'home' ? 'home' : subsetMap() ? 'subset-world' : pool.join(',');
+  if (key !== projKey) { project(projectionCodes()); projKey = key; }
   // The projection is shared by study/quiz/results, but a type quiz zooms to its target.
   // Leaving the quiz must restore the pool view, so reset the zoom on any view change.
   if (v !== prev) svg.call(zoom.transform, d3.zoomIdentity);
@@ -660,6 +670,7 @@ function resultsHtml() {
     : q.task === 'caprev' ? `${COUNTRY[c].capital} — ${nameOf(c)}` : nameOf(c);
   const unweakened = missed.filter(c => !isWeakest(c));
   const poolTitle = q.poolKind === 'weakest' ? `Weakest list · ${total} place${total === 1 ? '' : 's'}`
+    : q.poolKind === 'recent' ? `Recent misses · ${total} place${total === 1 ? '' : 's'}`
     : q.poolKind === 'missed' ? `Missed list · ${total} place${total === 1 ? '' : 's'}` : poolInfo(q.queue).title;
   let h = `<div class="pscroll"><div class="ptitle"><button class="back" data-act="home">← Regions</button>
     <h2>${quizTitle(q.task)}${q.hard ? ' <span class="hardtag">Hard</span>' : ''} · ${esc(poolTitle)}</h2></div><div class="pbody">
@@ -724,7 +735,7 @@ const ACTIONS = {
   quizType: () => startQuiz('type', view === 'study' ? pool : selectionPool()),
   quizCapital: () => startQuiz('cap', view === 'study' ? pool : selectionPool()),
   quizCapitalReverse: () => startQuiz('caprev', view === 'study' ? pool : selectionPool()),
-  quizWeak: () => startQuiz('find', weakOf(selectionPool())),
+  quizWeak: () => startQuiz('find', weakOf(selectionPool()), 'recent'),
   quizWeakest: () => startQuiz('find', weakestPool(), 'weakest'),
   weakToggle: b => toggleWeakest(b.dataset.code),
   weakMissed: () => {
