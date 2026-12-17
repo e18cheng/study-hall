@@ -43,12 +43,15 @@ if ('terr' in store) { // older versions had a single global toggle
 store.selected = store.selected.filter(id => REGIONS[id]);
 store.learned = store.learned.filter(id => REGIONS[id]);
 store.terrRegions = store.terrRegions.filter(id => REGIONS[id]);
+if (!Array.isArray(store.weakest)) store.weakest = [];
+store.weakest = [...new Set(store.weakest.filter(code => COUNTRY[code]))];
 
 // ---------------------------------------------------------------------------
 // Map state and colors
 // ---------------------------------------------------------------------------
 const FEATS = new Map(); // code -> feature record
 let SOV = [];            // records for sovereign countries
+let poolKind = 'selection'; // selection | weakest | missed | quiz
 const tip = $('#tip'), mapwrap = $('#mapwrap');
 const svg = d3.select('#map'), sv = svg.node();
 const zl = svg.append('g');
@@ -239,9 +242,9 @@ function clickable(code) {
 
 function paintAll() {
   for (const f of FEATS.values()) {
-    const fill = fillOf(f.code), cl = clickable(f.code);
-    if (f.el) { f.el.style.fill = fill; f.el.classList.toggle('click', cl); }
-    if (f.mk) { f.mk.style.fill = fill; f.mk.classList.toggle('click', cl); }
+    const fill = fillOf(f.code), cl = clickable(f.code), weak = isWeakest(f.code);
+    if (f.el) { f.el.style.fill = fill; f.el.classList.toggle('click', cl); f.el.classList.toggle('weak', weak); }
+    if (f.mk) { f.mk.style.fill = fill; f.mk.classList.toggle('click', cl); f.mk.classList.toggle('weak', weak); }
   }
   rescale();
 }
@@ -276,6 +279,7 @@ function rescale() {
     if (f.capMk) {
       const cap = capWanted(f);
       f.capMk.style.display = cap ? '' : 'none';
+      f.capMk.classList.toggle('weak', isWeakest(f.code));
       if (cap) f.capMk.setAttribute('r', 2.8 / k);
       // Names wait until the map is zoomed in (or the answer is on screen), so a
       // world view stays readable instead of stacking 197 city names on top of
@@ -343,7 +347,8 @@ function tipHtml(code) {
   }
   if (c && active.has(code)) {
     const cap = c.capital && store.showCapitals ? ` · Capital: ${esc(c.capital)}` : '';
-    return `${esc(c.name)}<div class="sub">${terr ? terr + ' · ' : ''}${esc(REGIONS[c.region].name)}${cap}</div>`;
+    const weak = isWeakest(code) ? ' · ★ weakest' : '';
+    return `${esc(c.name)}<div class="sub">${terr ? terr + ' · ' : ''}${esc(REGIONS[c.region].name)}${cap}${weak}</div>`;
   }
   return `<span class="muted">${esc(nameOf(code))}</span>${terr ? `<div class="sub">${terr}</div>` : ''}`;
 }
@@ -476,9 +481,55 @@ function poolInfo(codes) {
 }
 const weakOf = codes => codes.filter(c => store.stats[c] && store.stats[c].last !== 1);
 
+// The weakest list is curated by hand, separate from the automatic recent-miss
+// list above. Star a country in Study or in a results review to add it here.
+const isWeakest = code => store.weakest.includes(code);
+const weakestPool = () => store.weakest.filter(c => COUNTRY[c] && FEATS.has(c));
+function weakButtonHtml(code) {
+  const on = isWeakest(code), nm = nameOf(code);
+  const label = `${on ? 'Remove' : 'Add'} ${nm} ${on ? 'from' : 'to'} weakest list`;
+  return `<button class="weakbtn${on ? ' on' : ''}" data-act="weakToggle" data-code="${code}" aria-pressed="${on}" aria-label="${esc(label)}" title="${esc(label)}">${on ? '★' : '☆'}</button>`;
+}
+function refreshWeakButtons(code) {
+  const on = isWeakest(code), nm = nameOf(code);
+  const label = `${on ? 'Remove' : 'Add'} ${nm} ${on ? 'from' : 'to'} weakest list`;
+  for (const b of document.querySelectorAll(`.weakbtn[data-code="${code}"]`)) {
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-pressed', on);
+    b.setAttribute('aria-label', label);
+    b.title = label;
+    b.textContent = on ? '★' : '☆';
+  }
+  const bulk = document.querySelector('[data-act="weakMissed"]');
+  if (bulk && view === 'results' && q) {
+    const left = q.queue.filter(c => q.res[c] !== 1 && !isWeakest(c)).length;
+    bulk.disabled = !left;
+    bulk.textContent = `★ Add missed to weakest${left ? ` (${left})` : ''}`;
+  }
+}
+function toggleWeakest(code) {
+  if (!COUNTRY[code]) return;
+  const on = !isWeakest(code);
+  store.weakest = on ? [...store.weakest, code] : store.weakest.filter(c => c !== code);
+  save();
+  if (view === 'study' && poolKind === 'weakest' && !on) {
+    pool = pool.filter(c => c !== code);
+    if (!pool.length) { poolKind = 'selection'; setView('home'); return; }
+    setView('study');
+    return;
+  }
+  refreshWeakButtons(code);
+  paintAll();
+}
+function addWeakest(codes) {
+  const add = codes.filter(c => COUNTRY[c] && !isWeakest(c));
+  if (add.length) { store.weakest.push(...add); save(); }
+  return add.length;
+}
+
 function homeHtml() {
   const sel = new Set(store.selected), learned = new Set(store.learned);
-  const p = selectionPool(), weak = weakOf(p), dis = p.length ? '' : 'disabled';
+  const p = selectionPool(), weak = weakOf(p), wlist = weakestPool(), dis = p.length ? '' : 'disabled';
   const capPool = p.filter(c => COUNTRY[c].capital), capDis = capPool.length ? '' : 'disabled';
   let h = `<div class="pscroll"><div class="ptitle">
     <h1>World Geography</h1>
@@ -490,7 +541,7 @@ function homeHtml() {
       <button class="chip" data-act="selNone">None</button>
       <button class="chip" data-act="terrAll">${allTerrOn() ? 'Remove' : 'Add'} all territories</button>
     </div>
-    <p class="muted small">Tap <b>+N terr.</b> on a region to also quiz its territories (Greenland, Puerto Rico, French Guiana…). Capitals cover sovereign countries.</p>`;
+    <p class="muted small">Tap <b>+N terr.</b> on a region to also quiz its territories (Greenland, Puerto Rico, French Guiana…). Capitals cover sovereign countries. Star ★ places in Study or a results review to build a weakest list.</p>`;
   for (const c of CONTINENTS) {
     const on = c.regions.filter(r => sel.has(r.id)).length;
     const n = c.regions.reduce((a, r) => a + regionCodes(r).length, 0);
@@ -515,8 +566,12 @@ function homeHtml() {
       <button class="btn wide" data-act="study" ${dis}>Study</button>
       <button class="btn primary" data-act="quizFind" ${dis}><span class="hide-sm">Quiz: </span>Find on map</button>
       <button class="btn primary" data-act="quizType" ${dis}><span class="hide-sm">Quiz: </span>Type names</button>
-      ${weak.length ? `<button class="btn ghost full" data-act="quizWeak">Quiz weak spots (${weak.length})</button>` : ''}
+      ${weak.length ? `<button class="btn ghost full" data-act="quizWeak">Quiz recent misses (${weak.length})</button>` : ''}
     </div>
+    ${wlist.length ? `<div class="btns">
+      <button class="btn" data-act="studyWeakest">★ Study weakest (${wlist.length})</button>
+      <button class="btn primary" data-act="quizWeakest">★ Quiz weakest</button>
+    </div>` : ''}
     <div class="btns">
       <button class="btn" data-act="quizCapital" ${capDis}><span class="hide-sm">Quiz: </span>Country → capital</button>
       <button class="btn" data-act="quizCapitalReverse" ${capDis}><span class="hide-sm">Quiz: </span>Capital → country</button>
@@ -527,18 +582,20 @@ function homeHtml() {
 function studyHtml() {
   const info = poolInfo(pool);
   const capDis = pool.some(c => COUNTRY[c].capital) ? '' : 'disabled';
+  const poolTitle = poolKind === 'weakest' ? `Weakest list · ${pool.length} place${pool.length === 1 ? '' : 's'}`
+    : poolKind === 'missed' ? `Missed list · ${pool.length} place${pool.length === 1 ? '' : 's'}` : info.title;
   let h = `<div class="pscroll"><div class="ptitle"><button class="back" data-act="home">← Regions</button>
-    <h2>Study</h2><p class="muted">${esc(info.title)}</p></div><div class="pbody">
+    <h2>Study</h2><p class="muted">${esc(poolTitle)}</p></div><div class="pbody">
     <label class="tog"><input type="checkbox" data-labels ${store.labels ? 'checked' : ''}> Show labels on map</label>
     <label class="tog"><input type="checkbox" data-capitals ${store.showCapitals ? 'checked' : ''}> Show capitals on the map and in this list</label>
-    <p class="muted small">Hover or tap the map to see names; scroll / pinch to zoom. Click a name below to find it. Dots show your last quiz result.</p>`;
+    <p class="muted small">Hover or tap the map to see names; scroll / pinch to zoom. Click a name below to find it, and star ★ the ones that trip you up for your weakest list. Dots show your last quiz result.</p>`;
   for (const rid of info.regs) {
     h += `<h3>${esc(REGIONS[rid].name)}</h3><ul class="clist${store.showCapitals ? ' caps' : ''}">`;
     for (const c of pool.filter(c => COUNTRY[c].region === rid).sort((a, b) => nameOf(a).localeCompare(nameOf(b)))) {
       const t = COUNTRY[c].terr ? ` <span class="muted small">(${esc(COUNTRY[c].terr.replace(/ \(.*\)/, ''))})</span>` : '';
       const cap = COUNTRY[c].capital;
       const capHtml = cap ? ` <span class="cap"${store.showCapitals ? '' : ' hidden'}>${esc(cap)}</span>` : '';
-      h += `<li><button data-act="locate" data-code="${c}"><span class="dot ${resCls(store.stats[c]?.last)}"></span><span class="nm">${esc(nameOf(c))}${t}</span>${capHtml}</button></li>`;
+      h += `<li><button class="locate" data-act="locate" data-code="${c}"><span class="dot ${resCls(store.stats[c]?.last)}"></span><span class="nm">${esc(nameOf(c))}${t}</span>${capHtml}</button>${weakButtonHtml(c)}</li>`;
     }
     h += `</ul>`;
   }
@@ -601,17 +658,21 @@ function resultsHtml() {
   const cap = isCapitalTask(q.task);
   const missedLabel = c => q.task === 'cap' ? `${nameOf(c)} — ${COUNTRY[c].capital}`
     : q.task === 'caprev' ? `${COUNTRY[c].capital} — ${nameOf(c)}` : nameOf(c);
+  const unweakened = missed.filter(c => !isWeakest(c));
+  const poolTitle = q.poolKind === 'weakest' ? `Weakest list · ${total} place${total === 1 ? '' : 's'}`
+    : q.poolKind === 'missed' ? `Missed list · ${total} place${total === 1 ? '' : 's'}` : poolInfo(q.queue).title;
   let h = `<div class="pscroll"><div class="ptitle"><button class="back" data-act="home">← Regions</button>
-    <h2>${quizTitle(q.task)}${q.hard ? ' <span class="hardtag">Hard</span>' : ''} · ${esc(poolInfo(q.queue).title)}</h2></div><div class="pbody">
+    <h2>${quizTitle(q.task)}${q.hard ? ' <span class="hardtag">Hard</span>' : ''} · ${esc(poolTitle)}</h2></div><div class="pbody">
     <div class="score">${pct}%${q.newBest ? '<span class="newbest">New best</span>' : ''}</div>
     <p class="muted">${first} of ${total} on the first try · ${fmtTime(q.elapsed)}</p>
     <div class="tally">${tallyHtml()}</div>`;
   if (missed.length) {
     h += `<h3>Review (${missed.length}) — labeled on the map</h3><ul class="clist">`;
-    for (const c of missed) h += `<li><button data-act="locate" data-code="${c}"><span class="dot ${resCls(q.res[c])}"></span>${esc(missedLabel(c))}</button></li>`;
+    for (const c of missed) h += `<li><button class="locate" data-act="locate" data-code="${c}"><span class="dot ${resCls(q.res[c])}"></span>${esc(missedLabel(c))}</button>${weakButtonHtml(c)}</li>`;
     h += `</ul>`;
   } else {
-    h += `<p>Perfect run. Mark ${poolInfo(q.queue).regs.length > 1 ? 'these regions' : 'this region'} as learned and move on.</p>`;
+    h += q.poolKind === 'weakest' ? `<p>Perfect run. Clean sweep of your weakest list.</p>`
+      : `<p>Perfect run. Mark ${poolInfo(q.queue).regs.length > 1 ? 'these regions' : 'this region'} as learned and move on.</p>`;
   }
   const info = poolInfo(q.queue);
   const canLearn = info.full && info.regs.some(r => !store.learned.includes(r));
@@ -620,6 +681,7 @@ function resultsHtml() {
     <button class="btn" data-act="again">Same quiz again</button>
     <button class="btn" data-act="otherMode">${quizOtherLabel(q.task)}</button>
     ${missed.length ? `<button class="btn ghost" data-act="studyMissed">Study missed</button>` : ''}
+    ${missed.length ? `<button class="btn ghost" data-act="weakMissed" ${unweakened.length ? '' : 'disabled'}>★ Add missed to weakest${unweakened.length ? ` (${unweakened.length})` : ''}</button>` : ''}
     ${canLearn && pct >= 90 ? `<button class="btn ghost" data-act="markLearned">Mark learned</button>` : ''}
   </div></div>`;
   return h;
@@ -656,19 +718,26 @@ const ACTIONS = {
     store.terrRegions = [...s]; save(); paintAll(); render();
   },
   terrAll: () => { store.terrRegions = allTerrOn() ? [] : TERR_REGIONS.slice(); save(); paintAll(); render(); },
-  study: () => { pool = selectionPool(); setView('study'); },
+  study: () => { pool = selectionPool(); poolKind = 'selection'; setView('study'); },
+  studyWeakest: () => { pool = weakestPool(); poolKind = 'weakest'; if (pool.length) setView('study'); },
   quizFind: () => startQuiz('find', view === 'study' ? pool : selectionPool()),
   quizType: () => startQuiz('type', view === 'study' ? pool : selectionPool()),
   quizCapital: () => startQuiz('cap', view === 'study' ? pool : selectionPool()),
   quizCapitalReverse: () => startQuiz('caprev', view === 'study' ? pool : selectionPool()),
   quizWeak: () => startQuiz('find', weakOf(selectionPool())),
+  quizWeakest: () => startQuiz('find', weakestPool(), 'weakest'),
+  weakToggle: b => toggleWeakest(b.dataset.code),
+  weakMissed: () => {
+    addWeakest(q.queue.filter(c => q.res[c] !== 1));
+    paintAll(); render();
+  },
   locate: b => { const c = b.dataset.code; zoomTo(c); ring(c, '', 2400); },
-  quit: () => { stopTimer(); q = null; setView('home'); },
+  quit: () => { stopTimer(); q = null; poolKind = 'selection'; setView('home'); },
   reveal: () => failTarget(),
-  retryMissed: () => startQuiz(q.task, q.queue.filter(c => q.res[c] !== 1)),
-  again: () => startQuiz(q.task, q.queue),
-  otherMode: () => startQuiz(otherTask(q.task), q.queue),
-  studyMissed: () => { pool = q.queue.filter(c => q.res[c] !== 1); setView('study'); },
+  retryMissed: () => startQuiz(q.task, q.queue.filter(c => q.res[c] !== 1), 'missed'),
+  again: () => startQuiz(q.task, q.queue, q.poolKind),
+  otherMode: () => startQuiz(otherTask(q.task), q.queue, q.poolKind),
+  studyMissed: () => { pool = q.queue.filter(c => q.res[c] !== 1); poolKind = 'missed'; setView('study'); },
   markLearned: () => { store.learned = [...new Set([...store.learned, ...poolInfo(q.queue).regs])]; save(); render(); },
 };
 panel.addEventListener('click', e => {
@@ -705,7 +774,7 @@ panel.addEventListener('pointerover', e => {
 let timer;
 function stopTimer() { clearInterval(timer); }
 
-function startQuiz(task, codes) {
+function startQuiz(task, codes, kind = view === 'study' ? poolKind : 'selection') {
   // Capital quizzes only cover sovereign countries that have a capital.
   if (isCapitalTask(task)) codes = codes.filter(c => COUNTRY[c].capital);
   if (!codes.length) return;
@@ -715,7 +784,8 @@ function startQuiz(task, codes) {
   const hard = isCapitalTask(task) ? false : store.hard;
   const mode = isCapitalTask(task) ? 'type' : task;
   const bestTask = isCapitalTask(task) ? task : mode;
-  q = { task, mode, hard, queue: shuffle(pool), i: -1, tries: 0, res: {}, start: Date.now(), bestKey: info.key ? `${bestTask}${hard ? '!' : ''}:${info.key}` : null };
+  q = { task, mode, hard, poolKind: kind, queue: shuffle(pool), i: -1, tries: 0, res: {}, start: Date.now(), bestKey: info.key ? `${bestTask}${hard ? '!' : ''}:${info.key}` : null };
+  poolKind = 'quiz';
   // Start every run from a fresh pool view; type mode then centres the first target.
   projKey = null;
   setView('quiz');

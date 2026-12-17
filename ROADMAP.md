@@ -9,8 +9,8 @@ The app opens on a home page with a card for each live topic. Deep links (`#worl
 - Next: election years, opposing candidates, and cabinet posts.
 
 ### 1. World Capitals
-- Live now (inside World Geography): country → capital and capital → country typing quizzes, capitals in the study list and map tooltip, and separate capital progress. Capitals cover sovereign countries only.
-- Next: click the capital's country on the map, a capital weak-spot drill, and capital progress on the home card.
+- Live now (inside World Geography): country → capital and capital → country typing quizzes, capitals plotted on the map in study mode, separate capital progress, and a hand-starred weakest list with its own study/quiz pool. Capitals cover sovereign countries only.
+- Next: click the capital's country on the map, and capital progress on the home card.
 - Extensions: hard mode (tricky capitals like Canberra, Brasilia), list by region
 
 ### 2. US States and Capitals
